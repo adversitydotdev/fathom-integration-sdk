@@ -135,7 +135,8 @@ class Cassette:
 
     Replay matches method, scrubbed URL, and (when the entry records one) a
     hash of the request body, taking matches in recorded order. Hand-written
-    entries may omit `body_sha256` to match any body.
+    entries may omit `body_sha256` or set `match_body` to false to match any body.
+    A top-level ``synthetic``: true marks cassettes built by hand rather than recorded.
     """
 
     def __init__(
@@ -149,14 +150,19 @@ class Cassette:
         self._real = transport or UrllibTransport()
         self._recorded: list[dict[str, Any]] = []
         self._queues: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        self.synthetic = False
         if mode == "replay":
-            for entry in json.loads(self.path.read_text())["interactions"]:
+            tape = json.loads(self.path.read_text())
+            self.synthetic = bool(tape.get("synthetic"))
+            for entry in tape["interactions"]:
                 self._queues[(entry["method"], entry["url"])].append(entry)
 
     def _take(self, key: tuple[str, str], body: bytes | None) -> dict[str, Any] | None:
         queue = self._queues.get(key) or []
         wanted = _body_key(body)
         for index, entry in enumerate(queue):
+            if entry.get("match_body") is False:
+                return queue.pop(index)
             if entry.get("body_sha256") in (None, wanted):
                 return queue.pop(index)
         return None

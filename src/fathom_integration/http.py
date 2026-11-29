@@ -29,6 +29,10 @@ from fathom_integration.errors import (
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
+def _default_sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
 @dataclass
 class Request:
     method: str
@@ -122,13 +126,13 @@ class Http:
         *,
         retries: int = 3,
         timeout: float = 30.0,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> None:
         self.transport = transport or UrllibTransport()
         self.retries = retries
         self.timeout = timeout
-        self._sleep = sleep
+        self._sleep = sleep or _default_sleep
         self.headers = {"User-Agent": f"fathom-integration/{__version__}", **(headers or {})}
 
     def request(
@@ -216,17 +220,25 @@ class Http:
         cursor: Callable[[Response], str | None] | None = None,
         cursor_param: str = "cursor",
         max_pages: int = 10_000,
+        throttled: Callable[[Response], bool] | None = None,
         error_detail: Callable[[Response], str | None] | None = None,
     ) -> Iterator[Any]:
         """Yield every item across pages.
 
         By default the next page is the Link header's `rel="next"`. Pass
         `next_url` to read it from the body, or `cursor` to read a cursor that
-        is sent back as `cursor_param`.
+        is sent back as `cursor_param`. `throttled` retries vendor-specific rate
+        limits between pages, like `Http.request`.
         """
         current_params = dict(params or {})
         for _ in range(max_pages):
-            response = self.get(url, params=current_params, headers=headers, error_detail=error_detail)
+            response = self.get(
+                url,
+                params=current_params,
+                headers=headers,
+                throttled=throttled,
+                error_detail=error_detail,
+            )
             yield from items(response)
             if cursor is not None:
                 token = cursor(response)

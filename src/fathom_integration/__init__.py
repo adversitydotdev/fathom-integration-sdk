@@ -13,6 +13,7 @@ from fathom_integration.errors import (  # noqa: E402
     VendorError,
 )
 from fathom_integration.http import Http, Response  # noqa: E402
+from fathom_integration.jwt import jwt_rs256  # noqa: E402
 from fathom_integration.outcomes import Identity, Outcome, Subject, error, fail, pass_  # noqa: E402
 
 __all__ = [
@@ -32,5 +33,6 @@ __all__ = [
     "VendorError",
     "error",
     "fail",
+    "jwt_rs256",
     "pass_",
 ]
