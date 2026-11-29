@@ -34,6 +34,37 @@ def test_record_scrubs_then_replays(tmp_path):
         replay.get("https://api.test/u", params={"page": "2"})
 
 
+def test_match_body_false_replays_time_varying_post(tmp_path):
+    path = tmp_path / "tape.json"
+    path.write_text(
+        json.dumps(
+            {
+                "synthetic": True,
+                "interactions": [
+                    {
+                        "method": "POST",
+                        "url": "https://oauth2.googleapis.com/token",
+                        "match_body": False,
+                        "status": 200,
+                        "headers": {"Content-Type": "application/json"},
+                        "body": '{"access_token":"tok"}',
+                    }
+                ],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    cassette = Cassette(path)
+    assert cassette.synthetic is True
+    body_a = b"grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=jwt-a"
+    body_b = b"grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=jwt-b"
+    replay = Http(cassette)
+    assert replay.post("https://oauth2.googleapis.com/token", content=body_a).json()["access_token"] == "tok"
+    with pytest.raises(CassetteMiss):
+        replay.post("https://oauth2.googleapis.com/token", content=body_b)
+
+
 def test_bodies_tell_posts_to_one_url_apart(tmp_path):
     path = tmp_path / "tape.json"
 

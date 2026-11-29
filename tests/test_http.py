@@ -83,6 +83,34 @@ def test_reset_headers_set_the_wait(monkeypatch):
     assert waits == [10]
 
 
+def test_default_sleep_is_monkeypatchable(monkeypatch):
+    sleeps: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: sleeps.append(s))
+    transport = Script(Response(429, {"Retry-After": "1"}, b""), ok({"done": True}))
+    assert Http(transport, retries=1).get("https://api.test/x").json() == {"done": True}
+    assert sleeps == [1]
+
+
+def test_paginate_passes_throttled_predicate():
+    waits: list[float] = []
+
+    def google_throttled(response: Response) -> bool:
+        return response.status == 403 and b"rateLimitExceeded" in response.body
+
+    transport = Script(
+        Response(403, {}, b'{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}'),
+        ok([1]),
+    )
+    pages = list(
+        Http(transport, sleep=waits.append, retries=1).paginate(
+            "https://admin.googleapis.com/admin/directory/v1/users",
+            throttled=google_throttled,
+        )
+    )
+    assert pages == [1]
+    assert waits == [1]
+
+
 def test_github_primary_rate_limit_is_a_rate_limit_not_a_denial(monkeypatch):
     monkeypatch.setattr("fathom_integration.http.time.time", lambda: 1000.0)
     limited = Response(403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"}, b"")
